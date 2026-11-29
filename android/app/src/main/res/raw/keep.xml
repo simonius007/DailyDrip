@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_drop,@layout/widget_*,@drawable/ic_cup_*,@drawable/ic_widget_*,@drawable/widget_*,@anim/widget_*" />
