@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../logic/achievements.dart';
 import '../services/notification_service.dart';
+import '../services/quick_add.dart';
+import '../services/update_service.dart';
 import '../state/providers.dart';
 import 'achievements/achievements_screen.dart';
 import 'common.dart';
@@ -49,6 +51,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   /// Daten neu laden – z. B. nach „+250 ml" aus der Benachrichtigung oder dem Widget.
   Future<void> _refresh() async {
     ref.read(currentDayProvider.notifier).refresh();
+    await QuickAdd.drainWidgetQueue();
     final notifier = ref.read(waterDataProvider.notifier);
     await notifier.reload();
     await notifier.syncSideEffects();
@@ -114,25 +117,32 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
           haptic(ref);
           setState(() => _index = i);
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.water_drop_outlined),
             selectedIcon: Icon(Icons.water_drop_rounded),
             label: 'Heute',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.insights_outlined),
             selectedIcon: Icon(Icons.insights_rounded),
             label: 'Statistik',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.emoji_events_outlined),
             selectedIcon: Icon(Icons.emoji_events_rounded),
             label: 'Erfolge',
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
+            // Punkt am Tab, wenn auf GitHub eine neue Version liegt
+            icon: Badge(
+              isLabelVisible: ref.watch(updateProvider).value?.available ?? false,
+              child: const Icon(Icons.settings_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: ref.watch(updateProvider).value?.available ?? false,
+              child: const Icon(Icons.settings_rounded),
+            ),
             label: 'Mehr',
           ),
         ],

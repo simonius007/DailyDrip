@@ -73,32 +73,51 @@ enum BoostKind {
 
 /// Ein Trinkgefäß für die Schnelleingabe.
 class Cup {
-  const Cup({required this.id, required this.name, required this.ml, required this.iconKey});
+  const Cup({required this.id, required this.name, required this.ml, required this.iconKey, this.starred = false});
 
   final String id;
   final String name;
   final int ml;
   final String iconKey;
 
+  /// Mit Stern markierte Gefäße erscheinen im Homescreen-Widget.
+  final bool starred;
+
+  /// Wie viele Gefäße das Widget höchstens zeigt.
+  static const maxStarred = 4;
+
   IconData get icon => cupIcons[iconKey] ?? Icons.local_drink_rounded;
 
-  Cup copyWith({String? name, int? ml, String? iconKey}) =>
-      Cup(id: id, name: name ?? this.name, ml: ml ?? this.ml, iconKey: iconKey ?? this.iconKey);
+  Cup copyWith({String? name, int? ml, String? iconKey, bool? starred}) => Cup(
+    id: id,
+    name: name ?? this.name,
+    ml: ml ?? this.ml,
+    iconKey: iconKey ?? this.iconKey,
+    starred: starred ?? this.starred,
+  );
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'ml': ml, 'icon': iconKey};
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'ml': ml, 'icon': iconKey, 'star': starred};
 
-  factory Cup.fromJson(Map<String, Object?> j) => Cup(
+  /// [legacyStar]: Wert für ältere Daten ohne Stern-Feld.
+  factory Cup.fromJson(Map<String, Object?> j, {bool legacyStar = false}) => Cup(
     id: j['id'] as String,
     name: j['name'] as String,
     ml: (j['ml'] as num).toInt(),
     iconKey: (j['icon'] as String?) ?? 'glass',
+    starred: (j['star'] as bool?) ?? legacyStar,
   );
 
+  /// Die Gefäße fürs Widget: alle mit Stern (max. [maxStarred]); ohne Sterne die ersten.
+  static List<Cup> forWidget(List<Cup> cups) {
+    final starred = cups.where((c) => c.starred).take(maxStarred).toList();
+    return starred.isNotEmpty ? starred : cups.take(maxStarred).toList();
+  }
+
   static const defaults = <Cup>[
-    Cup(id: 'sip', name: 'Schluck', ml: 100, iconKey: 'drop'),
-    Cup(id: 'glass', name: 'Glas', ml: 250, iconKey: 'glass'),
-    Cup(id: 'mug', name: 'Becher', ml: 330, iconKey: 'mug'),
-    Cup(id: 'bottle', name: 'Flasche', ml: 500, iconKey: 'bottle'),
+    Cup(id: 'sip', name: 'Schluck', ml: 100, iconKey: 'drop', starred: true),
+    Cup(id: 'glass', name: 'Glas', ml: 250, iconKey: 'glass', starred: true),
+    Cup(id: 'mug', name: 'Becher', ml: 330, iconKey: 'mug', starred: true),
+    Cup(id: 'bottle', name: 'Flasche', ml: 500, iconKey: 'bottle', starred: true),
   ];
 }
 
@@ -262,7 +281,11 @@ class AppSettings {
 
     final cupsRaw = j['cups'];
     final cups = cupsRaw is List
-        ? cupsRaw.whereType<Map>().map((m) => Cup.fromJson(m.cast<String, Object?>())).toList()
+        ? [
+            // Bisher zeigte das Widget die ersten 4 – die bekommen bei alten Daten einen Stern.
+            for (final (i, m) in cupsRaw.whereType<Map>().indexed)
+              Cup.fromJson(m.cast<String, Object?>(), legacyStar: i < Cup.maxStarred),
+          ]
         : d.cups;
     final unlockedRaw = j['unlockedAchievements'];
 

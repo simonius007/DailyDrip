@@ -54,6 +54,10 @@ class TriliquidWidgetProvider : HomeWidgetProvider() {
     }
 
     companion object {
+    /** Pro Widget: Token der laufenden Animation und zuletzt gezeigter Füllstand. */
+    private val tokens = HashMap<Int, Any>()
+    private val shown = HashMap<Int, Float>()
+
     /** Alle (oder die angegebenen) Widgets neu zeichnen; liefert die Animationsdauer in ms. */
     fun renderAll(context: Context, ids: IntArray? = null): Long {
         val mgr = AppWidgetManager.getInstance(context)
@@ -76,9 +80,16 @@ class TriliquidWidgetProvider : HomeWidgetProvider() {
     ): Long {
         val size = WidgetSize.of(mgr, id)
         val anim = context.getSharedPreferences("triliquid_widget_anim", Context.MODE_PRIVATE)
-        val from = if (animate) anim.getFloat("p_$id", state.progress) else state.progress
+        // Laufende Animation dieses Widgets abbrechen und beim aktuell sichtbaren
+        // Stand weitermachen – so fühlen sich schnelle Mehrfach-Tipps flüssig an.
+        tokens[id]?.let { handler.removeCallbacksAndMessages(it) }
+        val token = Any()
+        tokens[id] = token
+        val from = if (animate) shown[id] ?: anim.getFloat("p_$id", state.progress) else state.progress
         val to = state.progress
         anim.edit().putFloat("p_$id", to).apply()
+        fun post(delay: Long, block: () -> Unit) =
+            handler.postAtTime({ block() }, token, android.os.SystemClock.uptimeMillis() + delay)
 
         val now = System.currentTimeMillis()
         val sinceAdd = now - state.addedAt
@@ -88,30 +99,32 @@ class TriliquidWidgetProvider : HomeWidgetProvider() {
         val art = Views.Art(context, size, state)
         val animating = animate && abs(to - from) > 0.0005f
         mgr.updateAppWidget(id, Views.build(context, size, state, from, if (animating) 1f else 0f, 0f, showCheck, art))
+        shown[id] = from
         var duration = 0L
 
         // Jedes Bild ist ein vollständiges Update: Teil-Updates werden von manchen
         // Launchern als Neuaufbau aus dem XML behandelt (Texte/Icons gingen verloren).
         if (animating) {
             val frames = 12
-            val frameMs = 55L
+            val frameMs = 45L
             for (f in 1..frames) {
-                handler.postDelayed({
+                post(f * frameMs) {
                     val t = f / frames.toFloat()
                     val e = 1f - (1f - t).pow(3)
                     val p = if (f == frames) to else from + (to - from) * e
                     val check = showCheck && System.currentTimeMillis() - state.addedAt < 2500
                     mgr.updateAppWidget(id, Views.build(context, size, state, p, 1f - t, f * 0.5f, check, art))
-                }, f * frameMs)
+                    shown[id] = p
+                }
             }
             duration = frames * frameMs
         }
         if (showCheck) {
             val wait = 2600 - sinceAdd
             val at = max(wait, duration + 80)
-            handler.postDelayed({
+            post(at) {
                 mgr.updateAppWidget(id, Views.build(context, size, state, to, 0f, 0f, false, art))
-            }, at)
+            }
             duration = max(duration, at)
         }
         return duration
@@ -128,7 +141,8 @@ data class WidgetState(
     val cups: List<Pair<Int, String>>,
     val streak: Int,
     val last: String,
-    val tip: String,
+    val wakeMinutes: Int,
+    val sleepMinutes: Int,
     val dark: Boolean,
     val waterTop: Int,
     val waterBottom: Int,
@@ -140,6 +154,20 @@ data class WidgetState(
     val progress: Float get() = total / goal.coerceAtLeast(1).toFloat()
     val textPrimary: Int get() = if (dark) 0xFFF2F6FF.toInt() else 0xFF0E1A31.toInt()
     val textSecondary: Int get() = if (dark) 0xFF9EABC4.toInt() else 0xFF5B6B86.toInt()
+
+    /**
+     * Soll-Menge zum aktuellen Zeitpunkt bei gleichmäßigem Trinken zwischen
+     * Aufstehen und Schlafengehen (minus 1 h) – wie `Stats.expectedByNow` in Dart.
+     */
+    fun expectedNow(): Int {
+        val c = java.util.Calendar.getInstance()
+        val now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+        var end = sleepMinutes - 60
+        if (end <= wakeMinutes) end += 24 * 60
+        if (now <= wakeMinutes) return 0
+        if (now >= end) return goal
+        return (goal.toLong() * (now - wakeMinutes) / (end - wakeMinutes)).toInt()
+    }
 
     companion object {
         fun read(context: Context, p: SharedPreferences): WidgetState {
@@ -168,7 +196,8 @@ data class WidgetState(
                 cups = cups,
                 streak = int("tl_streak", 0),
                 last = if (sameDay) str("tl_last", "") else "",
-                tip = str("tl_tip", "Lieber oft als viel"),
+                wakeMinutes = int("tl_wake", 7 * 60),
+                sleepMinutes = int("tl_sleep", 22 * 60 + 30),
                 dark = dark,
                 waterTop = int(if (dark) "tl_c_top_d" else "tl_c_top_l", 0xFF4AA8FF.toInt()),
                 waterBottom = int(if (dark) "tl_c_bottom_d" else "tl_c_bottom_l", 0xFF1748C9.toInt()),
@@ -238,15 +267,23 @@ object Views {
 
     private fun flipTexts(s: WidgetState, wide: Boolean): List<String> {
         val remaining = s.goal - s.total
+        val behind = s.expectedNow() - s.total
         return listOf(
+            // Plan-Status (wie die Statuszeile in der App, mit 100 ml Toleranz)
             when {
                 remaining <= 0 -> "Ziel erreicht – stark! 🎉"
-                wide -> "Noch ${formatMl(remaining)} bis zum Ziel"
-                else -> "Noch ${formatMl(remaining)}"
+                behind <= 100 -> if (wide) "✅ Im Plan · noch ${formatMl(remaining)}" else "✅ Im Plan"
+                wide -> "⏳ ${formatMl(behind)} hinter dem Plan"
+                else -> "⏳ ${formatMl(behind)} hinterher"
             },
             if (s.streak > 0) "🔥 ${s.streak} ${if (s.streak == 1) "Tag" else "Tage"} in Folge" else "💧 Starte heute deine Serie",
             if (s.last.isNotEmpty()) "Zuletzt ${s.last}" else "Noch nichts getrunken",
-            "💡 ${s.tip}",
+            when {
+                remaining < 0 -> "💪 ${formatMl(-remaining)} über dem Ziel"
+                remaining == 0 -> "🎯 Punktlandung beim Ziel"
+                wide -> "Noch ${formatMl(remaining)} bis zum Ziel"
+                else -> "Noch ${formatMl(remaining)}"
+            },
         )
     }
 

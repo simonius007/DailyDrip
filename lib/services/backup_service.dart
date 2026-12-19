@@ -22,10 +22,10 @@ class Backup {
 /// Export/Import als JSON-Datei – dient als Backup und zum Umzug auf ein anderes Handy.
 class BackupCodec {
   static const format = 1;
-  static const appId = 'triliquid';
+  static const appId = 'daily-drip';
 
   static String fileName(DateTime now) =>
-      'triliquid-backup-${dayKey(now)}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.json';
+      'daily-drip-backup-${dayKey(now)}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.json';
 
   static String encode(WaterData data, AppSettings settings, {DateTime? now}) {
     final map = {
@@ -51,14 +51,14 @@ class BackupCodec {
     try {
       json = jsonDecode(raw);
     } catch (_) {
-      throw BackupException('Die Datei ist kein gültiges Triliquid-Backup.');
+      throw BackupException('Die Datei ist kein gültiges Daily-Drip-Backup.');
     }
     if (json is! Map || json['app'] != appId) {
-      throw BackupException('Die Datei ist kein Triliquid-Backup.');
+      throw BackupException('Die Datei ist kein Daily-Drip-Backup.');
     }
     final fmt = json['format'];
     if (fmt is! int || fmt > format) {
-      throw BackupException('Dieses Backup stammt aus einer neueren App-Version. Bitte Triliquid aktualisieren.');
+      throw BackupException('Dieses Backup stammt aus einer neueren App-Version. Bitte Daily Drip aktualisieren.');
     }
     try {
       final entries = (json['entries'] as List? ?? [])

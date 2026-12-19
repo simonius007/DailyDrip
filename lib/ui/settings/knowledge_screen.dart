@@ -17,7 +17,7 @@ class KnowledgeScreen extends StatelessWidget {
     ),
     (
       Icons.calculate_rounded,
-      'So rechnet Triliquid',
+      'So rechnet Daily Drip',
       '35 ml × Körpergewicht, abzüglich 20 % aus der Nahrung, plus Zuschläge für Aktivität (+350/+700 ml) und Klima (+300/+600 ml). Ergebnis gerundet auf 50 ml, begrenzt auf 1,5–4,5 L.',
     ),
     (

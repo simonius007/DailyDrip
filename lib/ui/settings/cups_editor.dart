@@ -13,8 +13,6 @@ import '../common.dart';
 class CupsEditor extends ConsumerWidget {
   const CupsEditor({super.key});
 
-  static const maxCups = 7;
-
   Future<void> _save(WidgetRef ref, List<Cup> cups) =>
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(cups: cups));
 
@@ -31,9 +29,24 @@ class CupsEditor extends ConsumerWidget {
     if (i >= 0) {
       cups[i] = result;
     } else {
-      cups.add(result);
+      // Neue Gefäße landen automatisch im Widget, solange dort Platz ist.
+      final room = cups.where((c) => c.starred).length < Cup.maxStarred;
+      cups.add(result.copyWith(starred: room));
     }
     await _save(ref, cups);
+  }
+
+  void _toggleStar(BuildContext context, WidgetRef ref, List<Cup> cups, int i) {
+    final c = cups[i];
+    if (!c.starred && cups.where((c) => c.starred).length >= Cup.maxStarred) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Im Widget ist Platz für ${Cup.maxStarred} Gefäße – entferne erst einen Stern.')),
+        );
+      return;
+    }
+    _save(ref, [...cups]..[i] = c.copyWith(starred: !c.starred));
   }
 
   @override
@@ -41,20 +54,19 @@ class CupsEditor extends ConsumerWidget {
     final cups = ref.watch(settingsProvider.select((s) => s.cups));
     return Scaffold(
       appBar: AppBar(title: const Text('Gefäße')),
-      floatingActionButton: cups.length >= maxCups
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _edit(context, ref),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Gefäß'),
-            ).animate().scale(curve: Curves.easeOutBack),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _edit(context, ref),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Gefäß'),
+      ).animate().scale(curve: Curves.easeOutBack),
       body: ReorderableListView.builder(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         itemCount: cups.length,
         header: Padding(
           padding: const EdgeInsets.only(bottom: 16, left: 4, right: 4),
           child: Text(
-            'Lege deine Lieblingsgefäße an. Gedrückt halten zum Sortieren, wischen zum Löschen.',
+            'Lege beliebig viele Gefäße an. Mit dem Stern wählst du bis zu ${Cup.maxStarred} fürs Widget aus. '
+            'Gedrückt halten zum Sortieren, wischen zum Löschen.',
             style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
           ),
         ),
@@ -87,7 +99,22 @@ class CupsEditor extends ConsumerWidget {
                     const SizedBox(width: 14),
                     Expanded(child: Text(c.name, style: context.tt.titleMedium)),
                     Text(formatMl(c.ml), style: context.tt.titleMedium?.copyWith(color: context.cs.primary)),
-                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: c.starred ? 'Aus dem Widget nehmen' : 'Im Widget zeigen',
+                      onPressed: () => _toggleStar(context, ref, cups, i),
+                      icon: AnimatedSwitcher(
+                        duration: 250.ms,
+                        transitionBuilder: (child, a) => ScaleTransition(
+                          scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                          child: child,
+                        ),
+                        child: Icon(
+                          c.starred ? Icons.star_rounded : Icons.star_outline_rounded,
+                          key: ValueKey(c.starred),
+                          color: c.starred ? const Color(0xFFFFB938) : context.cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                     Icon(Icons.drag_indicator_rounded, color: context.cs.onSurfaceVariant),
                   ],
                 ),
@@ -187,7 +214,13 @@ class _CupFormState extends State<_CupForm> {
           FilledButton(
             onPressed: () {
               final name = _name.text.trim().isEmpty ? formatMl(_ml) : _name.text.trim();
-              Navigator.pop(context, Cup(id: widget.cup?.id ?? const Uuid().v4(), name: name, ml: _ml, iconKey: _icon));
+              Navigator.pop(context, Cup(
+                  id: widget.cup?.id ?? const Uuid().v4(),
+                  name: name,
+                  ml: _ml,
+                  iconKey: _icon,
+                  starred: widget.cup?.starred ?? false,
+                ),);
             },
             child: const Text('Speichern'),
           ),

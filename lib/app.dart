@@ -19,7 +19,7 @@ class TriliquidApp extends ConsumerWidget {
 
     final palette = Palette.byId(paletteId);
     return MaterialApp(
-      title: 'Triliquid',
+      title: 'Daily Drip',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(palette, Brightness.light),
       darkTheme: AppTheme.build(palette, Brightness.dark),

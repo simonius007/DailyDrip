@@ -1,7 +1,7 @@
 name: triliquid
-description: "Triliquid – dein Wasser-Tracker."
+description: "Daily Drip – dein Wasser-Tracker."
 publish_to: 'none'
-version: 0.0.1+1
+version: 0.2.1+3
 
 environment:
   sdk: ^3.13.7
@@ -28,6 +28,7 @@ dependencies:
   timezone: ^0.11.2
   uuid: ^4.6.0
   package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

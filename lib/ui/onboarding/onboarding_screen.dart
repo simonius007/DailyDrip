@@ -158,7 +158,7 @@ class _WelcomeState extends State<_Welcome> {
           ).animate().scale(duration: 800.ms, curve: Curves.easeOutBack),
           const SizedBox(height: 36),
           Text(
-            'Triliquid',
+            'Daily Drip',
             style: context.tt.displayMedium?.copyWith(color: cs.primary),
           ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.3),
           const SizedBox(height: 20),

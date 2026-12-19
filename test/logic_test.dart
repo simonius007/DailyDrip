@@ -7,6 +7,8 @@ import 'package:triliquid/logic/goal_calculator.dart';
 import 'package:triliquid/logic/reminder_planner.dart';
 import 'package:triliquid/logic/stats.dart';
 import 'package:triliquid/services/backup_service.dart';
+import 'package:triliquid/services/quick_add.dart';
+import 'package:triliquid/services/update_service.dart';
 
 DrinkEntry e(String id, DateTime t, int ml) => DrinkEntry(id: id, time: t, amountMl: ml);
 
@@ -182,6 +184,35 @@ void main() {
       final unlocked = Achievement.all.where((a) => a.unlocked(ctx)).map((a) => a.id).toSet();
       expect(unlocked, containsAll(['first_drop', 'first_goal']));
       expect(unlocked.contains('streak_3'), isFalse);
+    });
+  });
+
+  group('v0.2.1', () {
+    test('Versionsvergleich für Updates', () {
+      expect(UpdateService.isNewer('v0.2.2', '0.2.1'), isTrue);
+      expect(UpdateService.isNewer('0.10.0', '0.9.9'), isTrue);
+      expect(UpdateService.isNewer('v0.2.1', '0.2.1'), isFalse);
+      expect(UpdateService.isNewer('0.2.0+9', '0.2.1'), isFalse);
+      expect(UpdateService.normalize('V1.0.0+4'), '1.0.0');
+    });
+
+    test('Alte Gefäße ohne Stern: die ersten 4 landen im Widget', () {
+      final raw = AppSettings().toJson()
+        ..['cups'] = [
+          for (var i = 0; i < 6; i++) {'id': 'c$i', 'name': 'G$i', 'ml': 100 + i * 50, 'icon': 'glass'},
+        ];
+      final s = AppSettings.fromJson(raw);
+      expect(s.cups.where((c) => c.starred).length, 4);
+      expect(Cup.forWidget(s.cups).map((c) => c.id), ['c0', 'c1', 'c2', 'c3']);
+      final round = AppSettings.fromJson(s.copyWith(cups: [for (final c in s.cups) c.copyWith(starred: c.id == 'c5')]).toJson());
+      expect(Cup.forWidget(round.cups).map((c) => c.id), ['c5']);
+    });
+
+    test('Widget-Warteschlange wird robust gelesen', () {
+      final items = QuickAdd.parsePending('330@1765650000000;kaputt;;250@1765650001000;0@1');
+      expect(items.map((e) => e.amountMl), [330, 250]);
+      expect(items.first.id, 'w-1765650000000-330');
+      expect(QuickAdd.parsePending(null), isEmpty);
     });
   });
 }

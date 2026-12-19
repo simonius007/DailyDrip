@@ -6,8 +6,8 @@ import '../data/models.dart';
 import '../data/water_data.dart';
 import '../logic/goal_calculator.dart';
 import '../logic/stats.dart';
-import '../logic/tips.dart';
 import '../theme/palettes.dart';
+import 'quick_add.dart';
 
 /// Liefert dem nativen Android-Widget alle Daten, die es zum Zeichnen braucht.
 class WidgetService {
@@ -20,13 +20,20 @@ class WidgetService {
       final currentGoal = GoalCalculator.forSettings(settings);
       final goal = data.goalOn(today, currentGoal);
       final last = data.lastEntryOn(today);
+
+      // Tipps aus dem Widget, die noch nicht in der Datenbank sind, mitzählen –
+      // sonst springt die Anzeige kurz zurück.
+      final known = data.entriesOn(today).map((e) => e.id).toSet();
+      final queued = QuickAdd.parsePending(await HomeWidget.getWidgetData<String>(QuickAdd.pendingKey))
+          .where((e) => dayKey(e.time) == today && !known.contains(e.id))
+          .fold(0, (s, e) => s + e.effectiveMl);
       final palette = Palette.byId(settings.paletteId);
       final streak = Stats(data, currentGoal, startOfDay(now)).streaks().current;
-      final cups = settings.cups.take(4).map((c) => '${c.ml}|${c.iconKey}').join(';');
+      final cups = Cup.forWidget(settings.cups).map((c) => '${c.ml}|${c.iconKey}').join(';');
 
       final values = <String, Object>{
         'tl_day': today,
-        'tl_total': data.totalOn(today),
+        'tl_total': data.totalOn(today) + queued,
         'tl_goal': goal,
         'tl_cup': data.lastAmountMl,
         'tl_cup_icon': _iconFor(settings, data.lastAmountMl),
@@ -35,7 +42,8 @@ class WidgetService {
         'tl_last': last == null
             ? ''
             : '${formatMinutes(last.time.hour * 60 + last.time.minute)} Uhr · ${formatMl(last.amountMl)}',
-        'tl_tip': tipOfTheDay(now).title,
+        'tl_wake': settings.wakeMinutes,
+        'tl_sleep': settings.sleepMinutes,
         'tl_theme': settings.themeMode.name,
         'tl_c_top_l': palette.waterLight.$1.toARGB32(),
         'tl_c_bottom_l': palette.waterLight.$2.toARGB32(),

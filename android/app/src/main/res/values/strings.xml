@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Triliquid</string>
+    <string name="app_name">Daily Drip</string>
     <string name="widget_description">Wasserkugel mit Tagesfortschritt – trag mit einem Tipp dein Getränk ein. Größer ziehen für mehr Gefäße.</string>
 </resources>

@@ -30,7 +30,9 @@ class WaterOrb extends StatefulWidget {
 }
 
 class _WaterOrbState extends State<WaterOrb> with TickerProviderStateMixin {
-  late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(seconds: 6))
+  // Eine Periode = 12 s. Alle Bewegungen laufen eine ganze Zahl von Zyklen pro
+  // Periode, damit die Animation nahtlos in sich übergeht.
+  late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(seconds: 12))
     ..repeat();
   late final AnimationController _slosh = AnimationController(
     vsync: this,
@@ -100,7 +102,7 @@ class _WaterOrbState extends State<WaterOrb> with TickerProviderStateMixin {
           animation: Listenable.merge([_wave, _slosh, _level]),
           builder: (context, _) {
             final level = _levelAnim.value;
-            final phase = _wave.value * 2 * math.pi;
+            final phase = _wave.value * 2 * math.pi * 2; // 2 Wellenzyklen pro Periode
             final amp = _amplitude;
             final inner = widget.size - ringWidth * 4;
             return Stack(
@@ -229,7 +231,8 @@ class _WaterPainter extends CustomPainter {
     return (
       x: r.nextDouble(),
       offset: r.nextDouble(),
-      speed: 0.5 + r.nextDouble() * 0.9,
+      // ganze Anzahl Aufstiege pro Periode → nahtloser Loop
+      rises: 2 + r.nextInt(4),
       radius: 2.0 + r.nextDouble() * 4.5,
     );
   });
@@ -241,7 +244,8 @@ class _WaterPainter extends CustomPainter {
     final waterTop = size.height * (1 - level);
 
     // hintere Welle (heller, gegenläufig)
-    final back = _wavePath(size, level, -phase * 1.3, amplitude * 1.1, freq: 1.2, shift: math.pi / 2);
+    // -1.5 × phase = -3 ganze Zyklen pro Periode → nahtlos
+    final back = _wavePath(size, level, -phase * 1.5, amplitude * 1.1, freq: 1.2, shift: math.pi / 2);
     canvas.drawPath(back, Paint()..color = top.withValues(alpha: 0.45));
 
     // vordere Welle mit Verlauf
@@ -262,7 +266,7 @@ class _WaterPainter extends CustomPainter {
     final bubblePaint = Paint()..color = Colors.white.withValues(alpha: 0.28);
     final waterHeight = size.height - waterTop;
     for (final b in _bubbles) {
-      final t = (time * b.speed * 2 + b.offset) % 1.0;
+      final t = (time * b.rises + b.offset) % 1.0;
       final y = size.height - t * (waterHeight + 20);
       final x = size.width * b.x + math.sin((t * 4 + b.offset) * math.pi) * 6;
       final fade = (1 - t).clamp(0.0, 1.0);

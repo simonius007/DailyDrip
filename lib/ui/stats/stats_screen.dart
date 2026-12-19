@@ -221,7 +221,12 @@ class _ChartCard extends StatelessWidget {
         days.add(d.day);
       }
     }
-    final goalLine = goals.isEmpty ? 0.0 : goals.reduce(math.max);
+    // Ziellinie = Grundziel (ohne Sport-/Hitze-Zuschlag) am letzten Tag des
+    // Zeitraums bis heute. Früher war's das Maximum aller Tagesziele – ein
+    // einziger Sporttag hat die Linie für die ganze Woche/den Monat angehoben.
+    // Ob ein Tag sein (ggf. erhöhtes) Ziel geschafft hat, zeigt die Balkenfarbe.
+    final refDay = to.isAfter(today) ? today : to;
+    final goalLine = refDay.isBefore(from) ? 0.0 : stats.data.baseGoalOn(dayKey(refDay), stats.currentGoal).toDouble();
     final maxY = math.max(goalLine, values.fold(0.0, math.max)) * 1.15 + 1;
     final barWidth = switch (period) {
       _Period.week => 22.0,
@@ -616,7 +621,7 @@ class _DayList extends StatelessWidget {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 78,
+                      width: 104,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

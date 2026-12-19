@@ -20,6 +20,7 @@ Future<void> main() async {
   await initializeDateFormatting('de_DE');
   final store = await SettingsStore.open();
   final repo = await WaterRepository.open();
+  await QuickAdd.drainWidgetQueue();
   final data = await repo.loadAll();
 
   await NotificationService.init();
@@ -36,18 +37,26 @@ Future<void> main() async {
   );
 }
 
-/// Einstiegspunkt für Tipps im Homescreen-Widget. Wird nativ von
-/// `WidgetAddReceiver` in einer kurzlebigen Flutter-Engine gestartet.
+/// Einstiegspunkt für Tipps im Homescreen-Widget. Läuft in einer Flutter-Engine,
+/// die `WidgetAddReceiver` nativ startet und für schnelle Mehrfach-Tipps offen
+/// hält: Jeder Tipp kommt als `add`, am Ende einmal `flush`.
 @pragma('vm:entry-point')
 Future<void> widgetAddEntrypoint(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('triliquid/widget_add');
-  try {
-    final ml = int.tryParse(args.isEmpty ? '' : args.first);
-    if (ml != null && ml > 0) await QuickAdd.addDefaultCup(ml: ml);
-  } catch (e) {
-    debugPrint('Widget-Eintrag fehlgeschlagen: $e');
-  } finally {
-    await channel.invokeMethod('done');
-  }
+  channel.setMethodCallHandler((call) async {
+    try {
+      switch (call.method) {
+        case 'add':
+          await QuickAdd.insertPending(call.arguments as String);
+        case 'flush':
+          // Erinnerungen neu planen + Widget mit der Datenbank abgleichen
+          await QuickAdd.refresh();
+      }
+    } catch (e) {
+      debugPrint('Widget-Eintrag fehlgeschlagen: $e');
+    }
+    return null;
+  });
+  await channel.invokeMethod('ready');
 }

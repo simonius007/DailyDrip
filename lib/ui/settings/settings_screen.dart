@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/format.dart';
 import '../../data/models.dart';
 import '../../logic/goal_calculator.dart';
 import '../../services/backup_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/update_service.dart';
 import '../../services/widget_service.dart';
 import '../../state/providers.dart';
 import '../../theme/app_theme.dart';
@@ -312,7 +314,7 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.restore_page_rounded),
                   title: const Text('Backup importieren'),
-                  subtitle: const Text('Daten aus einer Triliquid-Datei übernehmen'),
+                  subtitle: const Text('Daten aus einer Daily-Drip-Datei übernehmen'),
                   onTap: () => _import(context, ref),
                 ),
                 ListTile(
@@ -332,10 +334,22 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KnowledgeScreen())),
                 ),
               ]),
+
+              // ----------------------------------------------------------- App
+              section(6, 'App', [
+                const _UpdateTile(),
+                ListTile(
+                  leading: const Icon(Icons.code_rounded),
+                  title: const Text('Daily Drip auf GitHub'),
+                  subtitle: const Text('github.com/${UpdateService.repo}'),
+                  trailing: const Icon(Icons.open_in_new_rounded),
+                  onTap: () => openLink(context, UpdateService.repoUrl),
+                ),
+              ]),
               const SizedBox(height: 24),
               Center(
                 child: Text(
-                  'Triliquid${ref.watch(appVersionProvider).whenOrNull(data: (v) => ' v$v') ?? ''}\n'
+                  'Daily Drip${ref.watch(appVersionProvider).whenOrNull(data: (v) => ' v$v') ?? ''}\n'
                   'Alle Daten bleiben auf deinem Gerät.',
                   textAlign: TextAlign.center,
                   style: context.tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -354,7 +368,7 @@ class SettingsScreen extends ConsumerWidget {
     if (supported) {
       await HomeWidget.requestPinWidget(qualifiedAndroidName: WidgetService.androidProvider);
     } else if (context.mounted) {
-      showAppSnack(context, 'Lange auf den Startbildschirm drücken → Widgets → Triliquid', icon: Icons.widgets_rounded);
+      showAppSnack(context, 'Lange auf den Startbildschirm drücken → Widgets → Daily Drip', icon: Icons.widgets_rounded);
     }
   }
 
@@ -399,8 +413,8 @@ class SettingsScreen extends ConsumerWidget {
           ShareParams(
             files: [XFile.fromData(bytes, mimeType: 'application/json', name: name)],
             fileNameOverrides: [name],
-            subject: 'Triliquid-Backup',
-            text: 'Mein Triliquid-Backup – in der App unter Einstellungen → Backup importieren öffnen.',
+            subject: 'Daily-Drip-Backup',
+            text: 'Mein Daily-Drip-Backup – in der App unter Einstellungen → Backup importieren öffnen.',
           ),
         );
       } else {
@@ -606,6 +620,61 @@ class _PalettePicker extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+Future<void> openLink(BuildContext context, String url) async {
+  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) showAppSnack(context, 'Link konnte nicht geöffnet werden', icon: Icons.link_off_rounded);
+}
+
+/// Zeigt den Update-Stand und lädt eine neue Version per Tipp herunter.
+class _UpdateTile extends ConsumerWidget {
+  const _UpdateTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = context.cs;
+    final update = ref.watch(updateProvider);
+    final status = update.value;
+    final available = status?.available ?? false;
+
+    final (IconData icon, String title, String subtitle) = switch (update) {
+      _ when update.isLoading => (Icons.sync_rounded, 'Suche nach Updates …', 'Frage GitHub nach der neuesten Version'),
+      AsyncError(:final error) => (Icons.cloud_off_rounded, 'Update-Prüfung fehlgeschlagen', '$error · Tippen zum Wiederholen'),
+      _ when available => (
+        Icons.system_update_rounded,
+        'Update auf v${status!.latest!.version}',
+        status.latest!.apkUrl != null ? 'Tippen zum Herunterladen' : 'Tippen, um das Release zu öffnen',
+      ),
+      _ => (Icons.verified_rounded, 'Daily Drip ist aktuell', 'v${status?.current ?? ''} · Tippen zum erneuten Prüfen'),
+    };
+
+    return ListTile(
+      leading: update.isLoading
+          ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
+          : Icon(icon, color: available ? cs.primary : null),
+      title: Text(title, style: available ? TextStyle(color: cs.primary, fontWeight: FontWeight.w800) : null),
+      subtitle: Text(subtitle),
+      trailing: available ? Icon(Icons.download_rounded, color: cs.primary) : null,
+      onTap: update.isLoading
+          ? null
+          : () {
+              if (available) {
+                final latest = status!.latest!;
+                openLink(context, latest.apkUrl ?? latest.pageUrl);
+                if (latest.apkUrl != null) {
+                  showAppSnack(
+                    context,
+                    'Download läuft im Browser – danach die APK öffnen, deine Daten bleiben erhalten.',
+                    icon: Icons.download_rounded,
+                  );
+                }
+              } else {
+                ref.invalidate(updateProvider);
+              }
+            },
     );
   }
 }
